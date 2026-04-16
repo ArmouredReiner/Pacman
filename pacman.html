@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Neon Pac</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #0d0a1a;
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #fff;
+            font-size: 18px;
+            text-shadow: 0 0 10px #ff00ff;
+            z-index: 10;
+        }
+        #hud .lives { color: #ffff00; }
+        #hud .score { font-size: 24px; color: #ff00ff; text-shadow: 0 0 20px #ff00ff; }
+        #hud .highscore { font-size: 14px; opacity: 0.8; }
+        #hud .level { font-size: 14px; color: #00ff88; }
+        #pauseBtn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255,0,255,0.2);
+            border: 2px solid #ff00ff;
+            color: #ff00ff;
+            font-size: 20px;
+            padding: 8px 12px;
+            cursor: pointer;
+            z-index: 10;
+            text-shadow: 0 0 10px #ff00ff;
+            border-radius: 4px;
+        }
+        #pauseBtn:hover { background: rgba(255,0,255,0.4); }
+        #gameCanvas {
+            display: block;
+            image-rendering: pixelated;
+        }
+        #mobileControls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            display: none;
+            z-index: 10;
+        }
+        @media (pointer: coarse) {
+            #mobileControls { display: block; }
+        }
+        .dpad {
+            display: grid;
+            grid-template-columns: 60px 60px 60px;
+            grid-template-rows: 60px 60px 60px;
+            gap: 5px;
+        }
+        .dpadBtn {
+            background: rgba(255,0,255,0.3);
+            border: 2px solid #ff00ff;
+            color: #ff00ff;
+            font-size: 24px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .dpadBtn:active { background: rgba(255,0,255,0.6); }
+        .dpadCenter { visibility: hidden; }
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(13,10,26,0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            color: #fff;
+        }
+        #overlay.hidden { display: none; }
+        #overlay h1 {
+            font-size: 64px;
+            color: #ff00ff;
+            text-shadow: 0 0 30px #ff00ff, 0 0 60px #ff00ff;
+            margin-bottom: 20px;
+            letter-spacing: 8px;
+        }
+        #overlay h2 {
+            font-size: 36px;
+            color: #ff00ff;
+            text-shadow: 0 0 20px #ff00ff;
+            margin-bottom: 10px;
+        }
+        #overlay p {
+            font-size: 18px;
+            margin: 10px 0;
+            text-shadow: 0 0 10px #ff00ff;
+        }
+        #overlay .subtitle {
+            font-size: 24px;
+            color: #00ff88;
+            text-shadow: 0 0 15px #00ff88;
+        }
+        #overlay button {
+            margin-top: 30px;
+            padding: 15px 40px;
+            font-size: 24px;
+            background: transparent;
+            border: 3px solid #ff00ff;
+            color: #ff00ff;
+            cursor: pointer;
+            text-shadow: 0 0 10px #ff00ff;
+            box-shadow: 0 0 20px rgba(255,0,255,0.3);
+            border-radius: 8px;
+            font-family: inherit;
+        }
+        #overlay button:hover {
+            background: rgba(255,0,255,0.2);
+            box-shadow: 0 0 30px rgba(255,0,255,0.5);
+        }
+        #startBtn { display: none; }
+        #restartBtn { display: none; }
+        .blink { animation: blink 0.5s infinite; }
+        @keyframes blink {
+            50% { opacity: 0.5; }
+        }
+        @media (max-width: 600px) {
+            #overlay h1 { font-size: 36px; }
+            #overlay h2 { font-size: 24px; }
+            #overlay p { font-size: 14px; }
+            #hud { font-size: 14px; padding: 8px 10px; }
+            #hud .score { font-size: 18px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="hud">
+            <div class="lives">LIVES: <span id="livesDisplay"></span></div>
+            <div style="text-align:center;">
+                <div class="score">SCORE: <span id="scoreDisplay">0</span></div>
+                <div class="level">LEVEL: <span id="levelDisplay">1</span></div>
+            </div>
+            <div class="highscore">HIGH: <span id="highScoreDisplay">0</span></div>
+        </div>
+        <button id="pauseBtn">❚❚</button>
+        <canvas id="gameCanvas"></canvas>
+        <div id="mobileControls">
+            <div class="dpad">
+                <div class="dpadBtn" style="grid-column:2;grid-row:1;" data-dir="up">▲</div>
+                <div class="dpadBtn" style="grid-column:1;grid-row:2;" data-dir="left">◄</div>
+                <div class="dpadBtn dpadCenter"></div>
+                <div class="dpadBtn" style="grid-column:3;grid-row:2;" data-dir="right">►</div>
+                <div class="dpadBtn" style="grid-column:2;grid-row:3;" data-dir="down">▼</div>
+            </div>
+        </div>
+        <div id="overlay">
+            <h1>NEON PAC</h1>
+            <p class="subtitle">Collect all dots to win!</p>
+            <p>Use Arrow Keys or WASD to move</p>
+            <p>Press P to pause</p>
+            <p>Desktop & Mobile supported</p>
+            <button id="startBtn" class="blink">PRESS ENTER TO START</button>
+            <button id="restartBtn" class="blink">PLAY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+    // ============================================================
+    // NEON PAC - Complete Game Implementation
+    // ============================================================
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const highScoreDisplay = document.getElementById('highScoreDisplay');
+    const livesDisplay = document.getElementById('livesDisplay');
+    const levelDisplay = document.getElementById('levelDisplay');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    // ============================================================
+    // GAME CONSTANTS
+    // ============================================================
+
+    const COLORS = {
+        background: '#0d0a1a',
+        wall: '#ff00ff',
+        wallGlow: 'rgba(255,0,255,0.6)',
+        dot: '#ffffff',
+        powerPellet: '#ff00ff',
+        player: '#ffff00',
+        playerGlow: 'rgba(255,255,0,0.6)',
+        ghosts: ['#ff6b6b', '#4ecdc4', '#ff00ff', '#00ff88'],
+        fruit: '#ff6600'
+    };
+
+    let CELL_SIZE = 40;
+    const MAZE_WIDTH = 19;
+    const MAZE_HEIGHT = 11;
+
+    // Maze: 0=wall, 1=dot, 2=power pellet, 3=path, 4=tunnel, 5=ghost house
+    const MAZE_TEMPLATE = [
+        [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+        [0,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,0],
+        [0,1,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,1,0],
+        [0,1,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,1,0],
+        [0,1,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,1,0],
+        [4,1,1,1,1,1,1,5,5,5,5,5,5,1,1,1,1,1,4],
+        [0,1,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,1,0],
+        [0,1,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,1,0],
+        [0,2,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,2,0],
+        [0,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,1,1,0],
+        [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    ];
+
+    // ============================================================
+    // GAME STATE
+    // ============================================================
+
+    let gameState = 'MENU';
+    let score = 0;
+    let highScore = parseInt(localStorage.getItem('neonPacHighScore')) || 0;
+    let lives = 3;
+    let level = 1;
+    let maze = [];
+    let dotsRemaining = 0;
+    let fruitActive = false;
+    let fruitPosition = null;
+    let fruitTimer = 0;
+    let lastTime = 0;
+
+    // Player starts in the middle corridor (row 5, center column)
+    let player = {
+        x: 9, y: 5,
+        targetX: 9, targetY: 5,
+        direction: 'right',
+        nextDirection: 'right',
+        mouthAngle: 0,
+        mouthDir: 1,
+        pixelX: 9 * CELL_SIZE + CELL_SIZE / 2,
+        pixelY: 5 * CELL_SIZE + CELL_SIZE / 2,
+        speed: 5
+    };
+
+    // Ghosts
+    let ghosts = [];
+
+    // ============================================================
+    // AUDIO SYSTEM (Web Audio API Synthesized)
+    // ============================================================
+
+    let audioCtx = null;
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+    }
+
+    function playSound(type) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        switch(type) {
+            case 'dot':
+                osc.frequency.setValueAtTime(880, now);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialDecayToValueAtTime?.(0.01, now + 0.05) || gain.gain.setValueAtTime(0.01, now + 0.05);
+                osc.start(now);
+                osc.stop(now + 0.05);
+                break;
+            case 'power':
+                osc.frequency.setValueAtTime(440, now);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.setValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+                break;
+            case 'death':
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.5);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.setValueAtTime(0.01, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+                break;
+            case 'ghost':
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.linearRampToValueAtTime(800, now + 0.2);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.setValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+                break;
+            case 'fruit':
+                osc.frequency.setValueAtTime(1200, now);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.setValueAtTime(0.01, now + 0.15);
+                osc.start(now);
+                osc.stop(now + 0.15);
+                break;
+            case 'win':
+                [523, 659, 784, 1047].forEach((freq, i) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    o.frequency.setValueAtTime(freq, now + i * 0.15);
+                    g.gain.setValueAtTime(0.15, now + i * 0.15);
+                    g.gain.setValueAtTime(0.01, now + i * 0.15 + 0.15);
+                    o.start(now + i * 0.15);
+                    o.stop(now + i * 0.15 + 0.2);
+                });
+                break;
+            case 'start':
+                [200, 300, 400, 500, 600, 700].forEach((freq, i) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    o.frequency.setValueAtTime(freq, now + i * 0.08);
+                    g.gain.setValueAtTime(0.12, now + i * 0.08);
+                    g.gain.setValueAtTime(0.01, now + i * 0.08 + 0.08);
+                    o.start(now + i * 0.08);
+                    o.stop(now + i * 0.08 + 0.1);
+                });
+                break;
+        }
+    }
+
+    // ============================================================
+    // MAZE MANAGEMENT
+    // ============================================================
+
+    function initMaze() {
+        maze = MAZE_TEMPLATE.map(row => [...row]);
+        dotsRemaining = 0;
+        fruitActive = false;
+        fruitPosition = null;
+
+        for (let y = 0; y < MAZE_HEIGHT; y++) {
+            for (let x = 0; x < MAZE_WIDTH; x++) {
+                if (maze[y][x] === 1 || maze[y][x] === 2) {
+                    dotsRemaining++;
+                }
+            }
+        }
+    }
+
+    function resetPositions() {
+        player.x = 9;
+        player.y = 5;
+        player.targetX = 9;
+        player.targetY = 5;
+        player.direction = 'right';
+        player.nextDirection = 'right';
+        player.pixelX = 9 * CELL_SIZE + CELL_SIZE / 2;
+        player.pixelY = 5 * CELL_SIZE + CELL_SIZE / 2;
+
+        initGhosts();
+    }
+
+    // ============================================================
+    // GHOST AI
+    // ============================================================
+
+    function initGhosts() {
+        ghosts = [
+            { x: 3, y: 1, direction: 'left', type: 'random', color: COLORS.ghosts[0], pixelX: 3 * CELL_SIZE + CELL_SIZE/2, pixelY: 1 * CELL_SIZE + CELL_SIZE/2, updateTimer: 0 },
+            { x: 15, y: 1, direction: 'right', type: 'random', color: COLORS.ghosts[1], pixelX: 15 * CELL_SIZE + CELL_SIZE/2, pixelY: 1 * CELL_SIZE + CELL_SIZE/2, updateTimer: 0 },
+            { x: 3, y: 9, direction: 'left', type: 'chase', color: COLORS.ghosts[2], pixelX: 3 * CELL_SIZE + CELL_SIZE/2, pixelY: 9 * CELL_SIZE + CELL_SIZE/2, updateTimer: 0 },
+            { x: 15, y: 9, direction: 'right', type: 'chase', color: COLORS.ghosts[3], pixelX: 15 * CELL_SIZE + CELL_SIZE/2, pixelY: 9 * CELL_SIZE + CELL_SIZE/2, updateTimer: 0 }
+        ];
+    }
+
+    function getGhostSpeed() {
+        return 3 + (level - 1) * 0.3;
+    }
+
+    function isValidMove(x, y) {
+        if (x < 0 || x >= MAZE_WIDTH || y < 0 || y >= MAZE_HEIGHT) {
+            return maze[y]?.[x] === 4;
+        }
+        return maze[y][x] !== 0;
+    }
+
+    function getNextDirection(ghost) {
+        const dirs = ['up', 'down', 'left', 'right'];
+        const opposite = { up: 'down', down: 'up', left: 'right', right: 'left' };
+
+        let validDirs = dirs.filter(dir => {
+            if (dir === opposite[ghost.direction]) return false;
+            let nx = ghost.x, ny = ghost.y;
+            if (dir === 'up') ny--;
+            if (dir === 'down') ny++;
+            if (dir === 'left') nx--;
+            if (dir === 'right') nx++;
+            return isValidMove(nx, ny);
+        });
+
+        if (validDirs.length === 0) {
+            validDirs = dirs.filter(dir => {
+                let nx = ghost.x, ny = ghost.y;
+                if (dir === 'up') ny--;
+                if (dir === 'down') ny++;
+                if (dir === 'left') nx--;
+                if (dir === 'right') nx++;
+                return isValidMove(nx, ny);
+            });
+        }
+
+        if (validDirs.length === 0) return ghost.direction;
+
+        if (ghost.type === 'random') {
+            return validDirs[Math.floor(Math.random() * validDirs.length)];
+        } else {
+            let bestDir = validDirs[0];
+            let bestDist = Infinity;
+            for (const dir of validDirs) {
+                let nx = ghost.x, ny = ghost.y;
+                if (dir === 'up') ny--;
+                if (dir === 'down') ny++;
+                if (dir === 'left') nx--;
+                if (dir === 'right') nx++;
+                const dist = Math.abs(nx - player.x) + Math.abs(ny - player.y);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestDir = dir;
+                }
+            }
+            return bestDir;
+        }
+    }
+
+    function updateGhosts(dt) {
+        const speed = getGhostSpeed();
+        const updateInterval = 1 / speed;
+
+        for (const ghost of ghosts) {
+            ghost.updateTimer += dt;
+            if (ghost.updateTimer >= updateInterval) {
+                ghost.updateTimer = 0;
+                ghost.direction = getNextDirection(ghost);
+
+                if (ghost.direction === 'up') ghost.y--;
+                if (ghost.direction === 'down') ghost.y++;
+                if (ghost.direction === 'left') ghost.x--;
+                if (ghost.direction === 'right') ghost.x++;
+
+                if (ghost.x < 0) ghost.x = MAZE_WIDTH - 1;
+                if (ghost.x >= MAZE_WIDTH) ghost.x = 0;
+            }
+
+            const targetPX = ghost.x * CELL_SIZE + CELL_SIZE / 2;
+            const targetPY = ghost.y * CELL_SIZE + CELL_SIZE / 2;
+            ghost.pixelX += (targetPX - ghost.pixelX) * 0.3;
+            ghost.pixelY += (targetPY - ghost.pixelY) * 0.3;
+        }
+    }
+
+    // ============================================================
+    // PLAYER MOVEMENT
+    // ============================================================
+
+    function updatePlayer(dt) {
+        const speed = player.speed;
+        const targetPX = player.targetX * CELL_SIZE + CELL_SIZE / 2;
+        const targetPY = player.targetY * CELL_SIZE + CELL_SIZE / 2;
+
+        const dx = targetPX - player.pixelX;
+        const dy = targetPY - player.pixelY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist < 2) {
+            player.pixelX = targetPX;
+            player.pixelY = targetPY;
+            player.x = player.targetX;
+            player.y = player.targetY;
+
+            if (maze[player.y]?.[player.x] === 1) {
+                maze[player.y][player.x] = 3;
+                score += 10;
+                dotsRemaining--;
+                playSound('dot');
+            } else if (maze[player.y]?.[player.x] === 2) {
+                maze[player.y][player.x] = 3;
+                score += 50;
+                dotsRemaining--;
+                playSound('power');
+            }
+
+            if (fruitActive && fruitPosition && player.x === fruitPosition.x && player.y === fruitPosition.y) {
+                score += 100 + level * 50;
+                fruitActive = false;
+                playSound('fruit');
+            }
+
+            if (dotsRemaining === 0) {
+                gameState = 'LEVEL_COMPLETE';
+                playSound('win');
+                showOverlay('LEVEL COMPLETE!', `Score: ${score}`, 'win');
+                return;
+            }
+
+            tryDirection(player.nextDirection);
+            tryDirection(player.direction);
+        } else {
+            const moveSpeed = CELL_SIZE * dt * speed;
+            player.pixelX += (dx / dist) * moveSpeed;
+            player.pixelY += (dy / dist) * moveSpeed;
+        }
+
+        player.mouthAngle += player.mouthDir * dt * 15;
+        if (player.mouthAngle > 0.4) player.mouthDir = -1;
+        if (player.mouthAngle < 0) {
+            player.mouthAngle = 0;
+            player.mouthDir = 1;
+        }
+    }
+
+    function tryDirection(dir) {
+        let nx = player.x, ny = player.y;
+        if (dir === 'up') ny--;
+        if (dir === 'down') ny++;
+        if (dir === 'left') nx--;
+        if (dir === 'right') nx++;
+
+        if (nx < 0 || nx >= MAZE_WIDTH) {
+            if (maze[player.y]?.[player.x === 0 ? MAZE_WIDTH - 1 : 0] === 4) {
+                player.targetX = nx < 0 ? MAZE_WIDTH - 1 : 0;
+                player.targetY = player.y;
+                player.direction = dir;
+                return true;
+            }
+        }
+
+        if (isValidMove(nx, ny)) {
+            player.targetX = nx;
+            player.targetY = ny;
+            player.direction = dir;
+            return true;
+        }
+        return false;
+    }
+
+    function setDirection(dir) {
+        player.nextDirection = dir;
+        if (player.direction === dir) {
+            tryDirection(dir);
+        }
+    }
+
+    // ============================================================
+    // COLLISION DETECTION
+    // ============================================================
+
+    function checkCollisions() {
+        const playerRadius = CELL_SIZE * 0.4;
+        for (const ghost of ghosts) {
+            const dx = player.pixelX - ghost.pixelX;
+            const dy = player.pixelY - ghost.pixelY;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < playerRadius + CELL_SIZE * 0.35) {
+                lives--;
+                playSound('death');
+                if (lives <= 0) {
+                    gameState = 'GAME_OVER';
+                    if (score > highScore) {
+                        highScore = score;
+                        localStorage.setItem('neonPacHighScore', highScore);
+                    }
+                    showOverlay('GAME OVER', `Final Score: ${score}`, 'gameover');
+                } else {
+                    resetPositions();
+                }
+                return;
+            }
+        }
+    }
+
+    // ============================================================
+    // FRUIT SPAWNING
+    // ============================================================
+
+    function updateFruit(dt) {
+        if (!fruitActive && dotsRemaining < 50 && Math.random() < 0.001) {
+            const validPositions = [];
+            for (let y = 1; y < MAZE_HEIGHT - 1; y++) {
+                for (let x = 1; x < MAZE_WIDTH - 1; x++) {
+                    if (maze[y][x] === 3 && Math.abs(x - 9) + Math.abs(y - 5) > 4) {
+                        validPositions.push({ x, y });
+                    }
+                }
+            }
+            if (validPositions.length > 0) {
+                fruitPosition = validPositions[Math.floor(Math.random() * validPositions.length)];
+                fruitActive = true;
+                fruitTimer = 0;
+            }
+        }
+
+        if (fruitActive) {
+            fruitTimer += dt;
+            if (fruitTimer > 10) {
+                fruitActive = false;
+            }
+        }
+    }
+
+    // ============================================================
+    // RENDERING
+    // ============================================================
+
+    function render() {
+        ctx.fillStyle = COLORS.background;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const offsetX = (canvas.width - MAZE_WIDTH * CELL_SIZE) / 2;
+        const offsetY = (canvas.height - MAZE_HEIGHT * CELL_SIZE) / 2;
+
+        ctx.save();
+        ctx.translate(offsetX, offsetY);
+
+        for (let y = 0; y < MAZE_HEIGHT; y++) {
+            for (let x = 0; x < MAZE_WIDTH; x++) {
+                const cell = maze[y][x];
+                const px = x * CELL_SIZE;
+                const py = y * CELL_SIZE;
+
+                if (cell === 0) {
+                    ctx.fillStyle = COLORS.wall;
+                    ctx.shadowColor = COLORS.wallGlow;
+                    ctx.shadowBlur = 15;
+                    ctx.fillRect(px + 2, py + 2, CELL_SIZE - 4, CELL_SIZE - 4);
+                    ctx.shadowBlur = 0;
+                } else if (cell === 1) {
+                    ctx.fillStyle = COLORS.dot;
+                    ctx.beginPath();
+                    ctx.arc(px + CELL_SIZE/2, py + CELL_SIZE/2, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (cell === 2) {
+                    const pulse = 0.7 + 0.3 * Math.sin(Date.now() / 200);
+                    ctx.fillStyle = COLORS.powerPellet;
+                    ctx.shadowColor = COLORS.powerPellet;
+                    ctx.shadowBlur = 10 * pulse;
+                    ctx.beginPath();
+                    ctx.arc(px + CELL_SIZE/2, py + CELL_SIZE/2, 6 * pulse, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+            }
+        }
+
+        if (fruitActive && fruitPosition) {
+            const pulse = 0.8 + 0.2 * Math.sin(Date.now() / 150);
+            ctx.fillStyle = COLORS.fruit;
+            ctx.shadowColor = COLORS.fruit;
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.arc(fruitPosition.x * CELL_SIZE + CELL_SIZE/2, fruitPosition.y * CELL_SIZE + CELL_SIZE/2, 10 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        for (const ghost of ghosts) {
+            const float = Math.sin(Date.now() / 300 + ghosts.indexOf(ghost)) * 2;
+            ctx.fillStyle = ghost.color;
+            ctx.shadowColor = ghost.color;
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.arc(ghost.pixelX, ghost.pixelY + float, CELL_SIZE * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#fff';
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            ctx.arc(ghost.pixelX - 5, ghost.pixelY - 3 + float, 4, 0, Math.PI * 2);
+            ctx.arc(ghost.pixelX + 5, ghost.pixelY - 3 + float, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(ghost.pixelX - 4 + (ghost.direction === 'left' ? -2 : ghost.direction === 'right' ? 2 : 0), ghost.pixelY - 3 + float, 2, 0, Math.PI * 2);
+            ctx.arc(ghost.pixelX + 6 + (ghost.direction === 'left' ? -2 : ghost.direction === 'right' ? 2 : 0), ghost.pixelY - 3 + float, 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.fillStyle = COLORS.player;
+        ctx.shadowColor = COLORS.playerGlow;
+        ctx.shadowBlur = 15;
+        ctx.save();
+        ctx.translate(player.pixelX, player.pixelY);
+        let angle = 0;
+        switch(player.direction) {
+            case 'right': angle = 0; break;
+            case 'down': angle = Math.PI / 2; break;
+            case 'left': angle = Math.PI; break;
+            case 'up': angle = -Math.PI / 2; break;
+        }
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.arc(0, 0, CELL_SIZE * 0.45, player.mouthAngle, Math.PI * 2 - player.mouthAngle);
+        ctx.lineTo(0, 0);
+        ctx.fill();
+        ctx.restore();
+        ctx.shadowBlur = 0;
+
+        ctx.restore();
+
+        scoreDisplay.textContent = score;
+        highScoreDisplay.textContent = highScore;
+        levelDisplay.textContent = level;
+        livesDisplay.textContent = '●'.repeat(lives) + '○'.repeat(Math.max(0, 3 - lives));
+    }
+
+    // ============================================================
+    // GAME STATES
+    // ============================================================
+
+    function showOverlay(title, subtitle, type) {
+        overlay.classList.remove('hidden');
+        overlay.querySelector('h1').textContent = title;
+        overlay.querySelector('.subtitle').textContent = subtitle;
+        startBtn.style.display = 'none';
+        restartBtn.style.display = 'none';
+
+        if (type === 'menu' || type === 'start') {
+            startBtn.style.display = 'block';
+        } else if (type === 'gameover') {
+            restartBtn.style.display = 'block';
+        } else if (type === 'win') {
+            setTimeout(() => {
+                if (gameState === 'LEVEL_COMPLETE') {
+                    nextLevel();
+                }
+            }, 2000);
+        }
+    }
+
+    function hideOverlay() {
+        overlay.classList.add('hidden');
+    }
+
+    function startGame() {
+        initAudio();
+        score = 0;
+        lives = 3;
+        level = 1;
+        initMaze();
+        resetPositions();
+        gameState = 'PLAYING';
+        hideOverlay();
+        playSound('start');
+    }
+
+    function nextLevel() {
+        level++;
+        initMaze();
+        resetPositions();
+        gameState = 'PLAYING';
+        hideOverlay();
+    }
+
+    function restartGame() {
+        startGame();
+    }
+
+    function togglePause() {
+        if (gameState === 'PLAYING') {
+            gameState = 'PAUSED';
+            pauseBtn.textContent = '▶';
+        } else if (gameState === 'PAUSED') {
+            gameState = 'PLAYING';
+            pauseBtn.textContent = '❚❚';
+        }
+    }
+
+    // ============================================================
+    // GAME LOOP
+    // ============================================================
+
+    function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
+        lastTime = timestamp;
+
+        if (gameState === 'PLAYING') {
+            updatePlayer(dt);
+            updateGhosts(dt);
+            checkCollisions();
+            updateFruit(dt);
+        }
+
+        render();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // ============================================================
+    // INPUT HANDLING
+    // ============================================================
+
+    document.addEventListener('keydown', (e) => {
+        if (gameState === 'MENU' && e.key === 'Enter') {
+            startGame();
+            return;
+        }
+        if (e.key.toLowerCase() === 'p') {
+            togglePause();
+            return;
+        }
+        if (gameState === 'GAME_OVER' && e.key === 'Enter') {
+            restartGame();
+            return;
+        }
+
+        switch(e.key) {
+            case 'ArrowUp': case 'w': case 'W': setDirection('up'); break;
+            case 'ArrowDown': case 's': case 'S': setDirection('down'); break;
+            case 'ArrowLeft': case 'a': case 'A': setDirection('left'); break;
+            case 'ArrowRight': case 'd': case 'D': setDirection('right'); break;
+        }
+    });
+
+    document.querySelectorAll('.dpadBtn[data-dir]').forEach(btn => {
+        btn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            setDirection(btn.dataset.dir);
+        });
+        btn.addEventListener('click', () => {
+            setDirection(btn.dataset.dir);
+        });
+    });
+
+    let touchStartX, touchStartY;
+    canvas.addEventListener('touchstart', (e) => {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+    });
+
+    canvas.addEventListener('touchend', (e) => {
+        if (!touchStartX || !touchStartY) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+
+        if (Math.max(absDx, absDy) > 30) {
+            if (absDx > absDy) {
+                setDirection(dx > 0 ? 'right' : 'left');
+            } else {
+                setDirection(dy > 0 ? 'down' : 'up');
+            }
+        }
+        touchStartX = null;
+        touchStartY = null;
+    });
+
+    pauseBtn.addEventListener('click', togglePause);
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', restartGame);
+
+    // ============================================================
+    // RESIZE HANDLING
+    // ============================================================
+
+    function resize() {
+        const maxWidth = window.innerWidth - 20;
+        const maxHeight = window.innerHeight - 100;
+        const cellW = maxWidth / MAZE_WIDTH;
+        const cellH = maxHeight / MAZE_HEIGHT;
+        CELL_SIZE = Math.min(40, Math.floor(Math.min(cellW, cellH)));
+
+        canvas.width = MAZE_WIDTH * CELL_SIZE;
+        canvas.height = MAZE_HEIGHT * CELL_SIZE;
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    // ============================================================
+    // INITIALIZATION
+    // ============================================================
+
+    highScoreDisplay.textContent = highScore;
+    initMaze();
+    showOverlay('NEON PAC', 'Collect all dots to win!', 'menu');
+    gameState = 'MENU';
+    requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
