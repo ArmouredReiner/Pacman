@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "name": "neon-pac",
+  "builds": [
+    {
+      "src": "pacman.html",
+      "use": "@vercel/static"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "/pacman.html"
+    }
+  ]
+}
